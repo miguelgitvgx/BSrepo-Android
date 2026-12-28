@@ -4,6 +4,10 @@
 
 Uso:
     python3 scripts/patch_apk.py BrawlStars.apk out/libBSDodge.so out/BSDodge.apk
+    python3 scripts/patch_apk.py BrawlStars.apkm out/libBSDodge.so out/BSDodge.apk
+
+Acepta APK normal o BUNDLE de APKMirror (.apkm/.xapk/.apks): si es bundle, une
+los splits a un APK único con APKEditor (se descarga solo si falta Java lo corre).
 
 Qué hace:
   1. Copia lib/arm64-v8a/libBSDodge.so al APK.
@@ -16,12 +20,14 @@ Qué hace:
 Requiere: patchelf, zipalign, apksigner, keytool (WSL/Linux: bash scripts/setup_wsl.sh).
 """
 import argparse
+import atexit
 import hashlib
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 import zipfile
 
 ABI = "arm64-v8a"
@@ -33,6 +39,11 @@ ELF_CANDIDATES = [
 ]
 DEFAULT_KS_PASS = "bsdodge123"
 DEFAULT_ALIAS = "bsd"
+APKEDITOR_VERSION = "1.4.9"
+APKEDITOR_URL = ("https://github.com/REAndroid/APKEditor/releases/download/V%s/APKEditor-%s.jar"
+                 % (APKEDITOR_VERSION, APKEDITOR_VERSION))
+APKEDITOR_JAR = os.path.join(os.path.expanduser("~"), ".cache", "bsdodge",
+                             "APKEditor-%s.jar" % APKEDITOR_VERSION)
 
 
 def die(msg):
@@ -62,6 +73,62 @@ def run(cmd, check=True):
         if check:
             die("falló: " + shown)
     return r
+
+
+def download_file(url, dst):
+    print("Descargando %s ..." % url)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    req = urllib.request.Request(url, headers={"User-Agent": "BSDodge"})
+    tmp = dst + ".part"
+    with urllib.request.urlopen(req, timeout=90) as r, open(tmp, "wb") as f:
+        shutil.copyfileobj(r, f)
+    os.replace(tmp, dst)
+
+
+def ensure_apkeditor():
+    env = os.environ.get("BSD_APKEDITOR")
+    if env and os.path.exists(env):
+        return env
+    local = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                         "APKEditor-%s.jar" % APKEDITOR_VERSION)
+    for p in (local, APKEDITOR_JAR):
+        if os.path.exists(p):
+            return p
+    try:
+        download_file(APKEDITOR_URL, APKEDITOR_JAR)
+        return APKEDITOR_JAR
+    except Exception as e:
+        die("el archivo es un bundle (.apkm/.xapk) y no pude bajar APKEditor (%s).\n"
+            "  Descargalo a mano y ponelo en %s:\n  %s" % (e, APKEDITOR_JAR, APKEDITOR_URL))
+
+
+def bundle_kind(path):
+    """'apk' si es un APK normal, 'bundle' si trae splits (.apkm/.xapk/.apks)."""
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+    except zipfile.BadZipFile:
+        die("no es un zip/APK válido: " + path)
+    if "AndroidManifest.xml" in names:
+        return "apk"
+    if any(n.lower().endswith(".apk") for n in names):
+        return "bundle"
+    die("no reconozco el archivo: no tiene AndroidManifest.xml ni APKs adentro: " + path)
+
+
+def merge_bundle(bundle):
+    java = shutil.which("java")
+    if not java:
+        die("para unir un .apkm hace falta Java: sudo apt-get install -y openjdk-17-jre-headless")
+    jar = ensure_apkeditor()
+    td = tempfile.mkdtemp(prefix="bsd_merge_")
+    atexit.register(shutil.rmtree, td, True)
+    merged = os.path.join(td, "merged.apk")
+    print("Bundle detectado -> uniendo splits con APKEditor...")
+    run([java, "-Djava.awt.headless=true", "-jar", jar, "m", "-i", bundle, "-o", merged])
+    if not os.path.exists(merged):
+        die("APKEditor no generó el APK unido")
+    return merged
 
 
 def copy_info(zi):
@@ -120,6 +187,9 @@ def main():
         if not os.path.isfile(p):
             die("no existe: " + p)
 
+    if bundle_kind(args.apk) == "bundle":
+        args.apk = merge_bundle(args.apk)
+
     patchelf = find_tool("patchelf")
     zipalign = find_tool("zipalign")
     apksigner = None if args.no_sign else find_tool("apksigner")
@@ -136,7 +206,7 @@ def main():
         abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
         die("no encontré lib/%s/{libmain,libunity,libil2cpp}.so en el APK.\n"
             "  ABIs que trae: %s\n"
-            "  Usá el APK completo arm64-v8a (APKMirror 'APK', no un split/bundle)." % (ABI, abis or "ninguno"))
+            "  Usá el APK completo arm64-v8a (APKMirror 'APK') o el BUNDLE .apkm (se une solo)." % (ABI, abis or "ninguno"))
 
     so_bytes = open(args.so, "rb").read()
     if so_bytes[:4] != b"\x7fELF":

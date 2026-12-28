@@ -13,6 +13,14 @@ sudo apt-get install -y --no-install-recommends \
     sudo apt-get install -y --no-install-recommends ca-certificates curl unzip python3 openjdk-17-jre-headless patchelf
   }
 
+# APKEditor: une bundles de APKMirror (.apkm/.xapk) en un APK único
+APKEDITOR="$HOME/.cache/bsdodge/APKEditor-1.4.9.jar"
+if [ ! -f "$APKEDITOR" ]; then
+  echo "==> Descargando APKEditor (~1.5 MB)"
+  mkdir -p "$(dirname "$APKEDITOR")"
+  curl -L --retry 3 -o "$APKEDITOR" https://github.com/REAndroid/APKEditor/releases/download/V1.4.9/APKEditor-1.4.9.jar
+fi
+
 NDK_DIR="$HOME/android-ndk-r27c"
 if [ ! -d "$NDK_DIR" ]; then
   echo "==> Descargando NDK r27c (~660 MB, una sola vez)"

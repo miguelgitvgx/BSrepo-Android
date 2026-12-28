@@ -59,11 +59,15 @@ bash build.sh
 
 Necesitás la versión actual de **arm64-v8a** (cualquier teléfono moderno):
 
-- **APKMirror**: buscá `Brawl Stars` → versión actual → bajá la variante que dice
-  **APK** y **arm64-v8a / universal** (NO `.apkm` ni `.xapk`, esos son bundles de splits).
+- **APKMirror**: buscá `Brawl Stars` → versión actual → si hay una variante **APK**,
+  elegí esa (arm64-v8a). Si todas dicen **BUNDLE** (lo habitual), bajá la de
+  **arm64-v8a** — para teléfonos modernos **27 S** (arm64-v8a solo, Android 10+, 480–640dpi)
+  o **28 S** (arm64 + armv7, 480–640dpi). El archivo baja como `.apkm`: `patch_apk.py`
+  lo acepta igual y une los splits solo con **APKEditor** (Java; `setup_wsl.sh` ya lo instala).
 - O de tu propio teléfono: `adb shell pm path com.supercell.brawlstars` → si ves un solo
   `base.apk` con todo adentro, ese sirve; si ves `split_config.arm64_v8a.apk` y demás,
-  es bundle → usá APKMirror.
+  es bundle → bajate el `.apkm` de APKMirror (el script lo une solo) o armá un zip con
+  los splits + `base.apk` (extensión `.apkm`) y usalo como entrada.
 
 Copiá el APK a la carpeta del proyecto (desde Windows):
 
@@ -76,10 +80,14 @@ cp /mnt/c/Users/<TU_USUARIO>/Downloads/BrawlStars.apk ~/bsdodge-android/
 ```bash
 bash scripts/make_keystore.sh          # crea bsd.keystore si falta (el zip ya trae uno: alias bsd / pass bsdodge123)
 python3 scripts/patch_apk.py BrawlStars.apk out/libBSDodge.so out/BSDodge.apk
+# o con bundle de APKMirror:
+python3 scripts/patch_apk.py BrawlStars.apkm out/libBSDodge.so out/BSDodge.apk
 ```
 
 Esto hace, en orden:
 
+0. Si la entrada es `.apkm`/`.xapk` (bundle), la une en un APK único con APKEditor
+   (se descarga solo a `~/.cache/bsdodge/` si falta; requiere `java`).
 1. Agrega `lib/arm64-v8a/libBSDodge.so` al APK (comprimida `STORED`, 755).
 2. `patchelf --add-needed libBSDodge.so` al primero de
    `libmain.so → libunity.so → libil2cpp.so` que exista → el linker de Android carga la dylib
@@ -163,7 +171,7 @@ cd ..
 1. Subí esta carpeta a un repo (público va perfecto).
 2. `Actions` → run **build-android** → artifact **bsdodge-android** → bajás `libBSDodge.so`.
 3. Para que además parchee y firme: `Actions → Run workflow` y pegá `apk_url`
-   (link directo al .apk, ej. de APKMirror/APKPure) → el artifact trae `out/BSDodge.apk` listo.
+   (link directo al .apk o .apkm, ej. de APKMirror/APKPure) → el artifact trae `out/BSDodge.apk` listo.
    *(Es lo mismo que los pasos 1-4, pero hecho en un runner Ubuntu.)*
 
 ## Problemas comunes
@@ -171,7 +179,7 @@ cd ..
 | Síntoma | Causa / arreglo |
 |---|---|
 | `App not installed` / "no se instaló" | quedó la versión de Play Store (firma distinta): desinstalala primero |
-| "Análisis del paquete" / parse error | APK incompleto al copiar: re-copiá; o bajaste un split (usá APK arm64-v8a) |
+| "Análisis del paquete" / parse error | APK incompleto al copiar: re-copiá; si bajaste un .apkm usá el `patch_apk.py` nuevo (une splits solo) |
 | El panel no aparece | `adb logcat -s BSDodge`: mirá si dice `menu: Activity no encontrada` o `WindowManager.addView` — mandame el log |
 | `clase no encontrada (Player / Battle)` | falta el Paso 7 (nombres de tu dump.cs) |
 | `layout incompleto pix=0 …` | algún nombre de campo está mal en `Offsets.hpp` |

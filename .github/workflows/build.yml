@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       apk_url:
-        description: "URL directa al APK de Brawl Stars (opcional: si la pones, también parchea y firma)"
+        description: "URL directa al APK o APKM/BUNDLE de Brawl Stars (opcional: si la pones, también parchea y firma)"
         required: false
         default: ""
 
@@ -19,6 +19,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y patchelf zipalign apksigner openjdk-17-jre-headless unzip curl python3
+          mkdir -p "$HOME/.cache/bsdodge"
+          curl -sL --retry 3 -o "$HOME/.cache/bsdodge/APKEditor-1.4.9.jar" \
+            https://github.com/REAndroid/APKEditor/releases/download/V1.4.9/APKEditor-1.4.9.jar
 
       - name: NDK r27c
         run: |

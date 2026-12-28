@@ -1,0 +1,45 @@
+name: build-android
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "URL directa al APK de Brawl Stars (opcional: si la pones, también parchea y firma)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf zipalign apksigner openjdk-17-jre-headless unzip curl python3
+
+      - name: NDK r27c
+        run: |
+          curl -sL -o /tmp/ndk.zip https://dl.google.com/android/repository/android-ndk-r27c-linux.zip
+          unzip -q /tmp/ndk.zip -d $HOME
+          echo "ANDROID_NDK_HOME=$HOME/android-ndk-r27c" >> $GITHUB_ENV
+
+      - name: Build libBSDodge.so
+        run: bash build.sh
+
+      - name: Patch + sign APK (opcional)
+        if: ${{ inputs.apk_url != '' }}
+        run: |
+          curl -L --retry 3 -o /tmp/base.apk "${{ inputs.apk_url }}"
+          bash scripts/make_keystore.sh
+          python3 scripts/patch_apk.py /tmp/base.apk out/libBSDodge.so out/BSDodge.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bsdodge-android
+          path: |
+            out/libBSDodge.so
+            out/BSDodge.apk
+          if-no-files-found: warn

@@ -33,8 +33,17 @@ if ! grep -q ANDROID_NDK_HOME "$HOME/.bashrc" 2>/dev/null; then
   echo "export ANDROID_NDK_HOME=$NDK_DIR" >> "$HOME/.bashrc"
 fi
 
+# WSL 1 no ejecuta ELFs con PT_LOAD de distinta alineación (bug de lxcore.sys;
+# el clang del NDK r25+ viene con BOLT y tiene un segmento a 0x200000).
+# Igualamos todos los PT_LOAD a 0x1000; es inocuo en Linux/WSL2.
+if [ -f "$(dirname "$0")/fix_wsl1_ndk.py" ]; then
+  echo "==> Chequeando alineación ELF del NDK (WSL 1)"
+  python3 "$(dirname "$0")/fix_wsl1_ndk.py" "$NDK_DIR" || true
+fi
+
 echo "==> Versiones:"
-"$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version | head -n 1
+"$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++" --version | head -n 1 || {
+  echo "clang++ no ejecutó: si estás en WSL 1 corré  python3 scripts/fix_wsl1_ndk.py"; }
 patchelf --version || true
 zipalign 2>&1 | head -n 1 || true
 apksigner version || true

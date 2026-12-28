@@ -186,6 +186,7 @@ cd ..
 | El juego crashea al abrir | `adb logcat` → buscá `libBSDodge`; probá sin el menú quitando `menuStart()` de `Main.cpp` para aislar |
 | Play Store dice que hay actualización | normal: tu APK está fuera de Play Store; no actualices desde ahí |
 | El juego detecta "modificación" | sin garantías: usá cuenta secundaria y perfil legit (igual que en iOS) |
+| `clang++: cannot execute binary file: Exec format error` (WSL 1) | bug de WSL 1 con el ELF del clang del NDK r25+ (segmentos PT_LOAD con distinta alineación): corré `python3 scripts/fix_wsl1_ndk.py` y reintentá `bash build.sh` (el `setup_wsl.sh` nuevo ya lo aplica solo) |
 
 ## Notas técnicas (por si querés tocar el código)
 

@@ -51,13 +51,17 @@ def realign16(src, dst, page=PAGE):
             ni.internal_attr = zi.internal_attr
             ni.create_system = zi.create_system
             ni.comment = zi.comment
-            if ni.compress_type == zipfile.ZIP_STORED and (
-                name.endswith(".so") or name == "resources.arsc"
-            ):
+            # Las .so van SIEMPRE sin comprimir (ZIP_STORED): si vienen DEFLATED
+            # se descomprimen. Solo así el linker puede mapearlas del APK
+            # (extractNativeLibs=false) y la alineación a 16 KB sirve.
+            is_so = name.endswith(".so")
+            if is_so:
+                ni.compress_type = zipfile.ZIP_STORED
+            if is_so or (ni.compress_type == zipfile.ZIP_STORED and name == "resources.arsc"):
                 off = zout.fp.tell()
                 base = 30 + len(name.encode("utf-8"))
                 pad = (page - ((off + base) % page)) % page
-                ni.extra = _extra_pad(pad)
+                ni.extra = _extra_pad(pad) if pad else b""
             zout.writestr(ni, data)
 
 
@@ -70,7 +74,10 @@ def check(src, page=PAGE):
             if zi.filename.endswith(".so"):
                 info = z.getinfo(zi.filename)
                 data_off = info.header_offset + 30 + len(info.filename.encode("utf-8")) + len(info.extra)
-                if data_off % page:
+                if info.compress_type != zipfile.ZIP_STORED:
+                    bad += 1
+                    print("  MAL  comprimida (zona %6d)  %s" % (data_off % page, zi.filename))
+                elif data_off % page:
                     bad += 1
                     print("  MAL  %6d  %s" % (data_off % page, zi.filename))
                 else:

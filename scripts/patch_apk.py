@@ -14,7 +14,7 @@ Qué hace:
   2. patchelf --add-needed libBSDodge.so  al primer ELF de la lista
      (libmain.so, libunity.so, libil2cpp.so) → el linker lo carga al inicio.
   3. Re-zipea (conserva STORED/DEFLATED de cada entrada y borra firmas viejas).
-  4. zipalign -p (páginas de .so alineadas; -P 16 si el zipalign lo soporta).
+  4. zipalign -p + re-alineado 16 KB propio (scripts/align16.py) para .so.
   5. Genera bsd.keystore si no existe y firma con apksigner (v1+v2+v3).
 
 Requiere: patchelf, zipalign, apksigner, keytool (WSL/Linux: bash scripts/setup_wsl.sh).
@@ -33,6 +33,8 @@ import zipfile
 ABI = "arm64-v8a"
 LIB_NAME = "libBSDodge.so"
 ELF_CANDIDATES = [
+    "lib/%s/libg.so" % ABI,                     # Brawl Stars (motor Supercell)
+    "lib/%s/libsupercell_brawlstars.so" % ABI,  # wrapper JNI
     "lib/%s/libmain.so" % ABI,
     "lib/%s/libunity.so" % ABI,
     "lib/%s/libil2cpp.so" % ABI,
@@ -204,7 +206,7 @@ def main():
     target = next((c for c in ELF_CANDIDATES if c in names), None)
     if not target:
         abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") >= 2})
-        die("no encontré lib/%s/{libmain,libunity,libil2cpp}.so en el APK.\n"
+        die("no encontré lib/%s/{libg,libsupercell_brawlstars,libmain,libunity,libil2cpp}.so en el APK.\n"
             "  ABIs que trae: %s\n"
             "  Usá el APK completo arm64-v8a (APKMirror 'APK') o el BUNDLE .apkm (se une solo)." % (ABI, abis or "ninguno"))
 
@@ -244,6 +246,17 @@ def main():
     if r.returncode != 0 or not os.path.exists(aligned):
         print("  (zipalign -p tampoco, uso alineación simple 4)")
         run([zipalign, "-f", "4", raw, aligned])
+
+    # extra: garantizar .so alineadas a 16 KB (zipalign de Ubuntu suele ser viejo)
+    aligned16 = os.path.join(os.path.dirname(raw), "aligned16.apk")
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from align16 import realign16
+        realign16(aligned, aligned16)
+        aligned = aligned16
+        print("  alineado 16 KB de .so: OK")
+    except Exception as e:
+        print("  (aviso: no pude re-alinear a 16 KB: %s)" % e)
 
     # ── 3) firma ────────────────────────────────────────────────────────────
     final = aligned
